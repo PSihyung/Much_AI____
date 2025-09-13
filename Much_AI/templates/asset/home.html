@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}자산진단 | Much{% endblock %}
+
+{% block content %}
+<div class="row g-4">
+  <div class="col-lg-7">
+    <div class="card shadow-sm">
+      <div class="card-header fw-bold">자산 진단 입력</div>
+      <div class="card-body">
+        <div class="d-flex gap-2 mb-3">
+          <form method="post" action="{% url 'asset:demo_login' %}">
+            {% csrf_token %}
+            <button class="btn btn-outline-secondary">데모 로그인</button>
+          </form>
+          <form method="post" action="{% url 'asset:assess_mydata' %}">
+            {% csrf_token %}
+            <button class="btn btn-success">마이데이터로 자산 진단</button>
+          </form>
+        </div>
+        <form method="post" action="{% url 'asset:assess' %}">
+          {% csrf_token %}
+          <div class="mb-3">
+            <label class="form-label">{{ form.credit_info.label }}</label>
+            {{ form.credit_info }}
+          </div>
+          <div class="row">
+            <div class="col-md-6 mb-3">
+              <label class="form-label">{{ form.income_6m.label }}</label>
+              {{ form.income_6m }}
+            </div>
+            <div class="col-md-6 mb-3">
+              <label class="form-label">{{ form.expense_6m.label }}</label>
+              {{ form.expense_6m }}
+            </div>
+          </div>
+          <div class="mb-3">
+            <label class="form-label">{{ form.credit_score.label }}</label>
+            {{ form.credit_score }}
+          </div>
+          <button class="btn btn-primary">
+            <i class="fa-solid fa-magnifying-glass-chart me-1"></i> 진단하기
+          </button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-5">
+    <div class="card shadow-sm">
+      <div class="card-header fw-bold">최근 진단</div>
+      <div class="list-group list-group-flush">
+        {% for it in latest %}
+          <a class="list-group-item list-group-item-action" href="{% url 'asset:assessment_detail' it.pk %}">
+            <div class="d-flex justify-content-between">
+              <span>#{{ it.pk }} · {{ it.created_at|date:"Y-m-d H:i" }}</span>
+              <span class="badge bg-secondary">{{ it.grade|default:"-" }}</span>
+            </div>
+            <div class="small text-muted mt-1">{{ it.credit_info|truncatechars:80 }}</div>
+          </a>
+        {% empty %}
+          <div class="list-group-item">아직 진단 기록이 없습니다.</div>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+</div>
+
+<style>
+/* 폼 위젯 깔끔하게 */
+input, textarea { width: 100%; }
+</style>
+{% endblock %}

@@ -1,0 +1,148 @@
+{% extends "base.html" %}
+{% block title %}진단 상세 | Much{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+  <h3 class="mb-0">진단 상세 #{{ item.pk }}</h3>
+  <span class="badge fs-6 bg-primary">등급 {{ item.grade|default:"-" }}</span>
+</div>
+
+<div class="card shadow-sm mb-3">
+  <div class="card-body d-flex flex-column align-items-center">
+    <div id="scoreGauge" class="gauge"></div>
+    <div class="mt-2 small text-muted">종합점수 {{ item.result.score_100|default:0 }}/100</div>
+  </div>
+</div>
+
+<div class="row g-4">
+  <div class="col-lg-4">
+    <div class="card shadow-sm">
+      <div class="card-header">입력값</div>
+      <div class="card-body">
+        <ul class="list-unstyled mb-0">
+          <li><b>6개월 수입</b> : {{ item.income_6m|floatformat:0 }} 원</li>
+          <li><b>6개월 지출</b> : {{ item.expense_6m|floatformat:0 }} 원</li>
+          <li><b>신용점수</b> : {{ item.credit_score }}</li>
+        </ul>
+        <hr>
+        <div class="small text-muted" style="white-space:pre-wrap">{{ item.credit_info }}</div>
+      </div>
+    </div>
+    <div class="card shadow-sm mt-3">
+      <div class="card-header">서버 계산 메트릭(참고)</div>
+      <div class="card-body">
+        <div>저축률: {{ metrics_server.savings_rate_pct }}%</div>
+        <div>DTI(근사): {{ metrics_server.dti_pct }}%</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-8">
+    <div class="card shadow-sm mb-3">
+      <div class="card-header">월별 추세</div>
+      <div class="card-body">
+        <canvas id="mixChart" height="160"></canvas>
+      </div>
+    </div>
+    <div class="card shadow-sm mb-3">
+      <div class="card-header">요약</div>
+      <div class="card-body">
+        <div style="white-space:pre-wrap">{{ item.result.summary|default:"요약 없음" }}</div>
+      </div>
+    </div>
+
+    <div class="row g-3">
+      <div class="col-md-6">
+        <div class="card shadow-sm h-100">
+          <div class="card-header">핵심 지표</div>
+          <div class="card-body">
+            {% with m=item.result.metrics %}
+              <div>저축률: {{ m.savings_rate_pct|default:"-" }}%</div>
+              <div>DTI: {{ m.dti_pct|default:"-" }}%</div>
+            {% endwith %}
+          </div>
+        </div>
+      </div>
+
+      <div class="col-md-6">
+        <div class="card shadow-sm h-100">
+          <div class="card-header">경고</div>
+          <div class="card-body">
+            <ul class="mb-0">
+              {% for a in item.result.alerts %}
+                <li>{{ a }}</li>
+              {% empty %}
+                <li class="text-muted">특이사항 없음</li>
+              {% endfor %}
+            </ul>
+          </div>
+        </div>
+      </div>
+
+      <div class="col-12">
+        <div class="card shadow-sm">
+          <div class="card-header">추천 액션</div>
+          <div class="card-body">
+            <ol class="mb-0">
+              {% for r in item.result.recommendations %}
+                <li>{{ r }}</li>
+              {% empty %}
+                <li class="text-muted">추천 없음</li>
+              {% endfor %}
+            </ol>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+<style>
+.gauge { width: 180px; height: 180px; border-radius: 50%; background: conic-gradient(#0d6efd var(--gauge), #e9ecef 0); position: relative; }
+.gauge::after { content: ""; position: absolute; inset: 12px; border-radius: 50%; background: #fff; box-shadow: inset 0 0 10px rgba(0,0,0,.06); }
+#scoreGauge::before { content: attr(data-label); position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-weight: 700; }
+</style>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script>
+(function(){
+  const score = {{ item.result.score_100|default:0 }};
+  const pct = Math.max(0, Math.min(100, Math.round(score)));
+  const hue = Math.round((pct/100) * 220); // 0=red, 220=blue
+  const gauge = document.getElementById('scoreGauge');
+  gauge.style.setProperty('--gauge', pct+'%');
+  gauge.style.background = `conic-gradient(hsl(${hue}, 85%, 50%) ${pct}%, #e9ecef 0)`;
+  gauge.setAttribute('data-label', `${pct}점`);
+
+  const incArr = {{ item.user.asset_profile.income_monthly|default:'[]'|safe }};
+  const expArr = {{ item.user.asset_profile.expense_monthly|default:'[]'|safe }};
+  // 배열은 만원 단위 정수 6개 [5개월전 ... 이번달]
+  const monthLabels = ["5개월 전","4개월 전","3개월 전","2개월 전","1개월 전","이번 달"];
+  const incomeData = (incArr.length===6?incArr:[0,0,0,0,0,0]);
+  const expenseData = (expArr.length===6?expArr:[0,0,0,0,0,0]);
+  const maxVal = Math.max(100, ...incomeData, ...expenseData);
+  const yMax = Math.ceil(maxVal/100)*100; // 100단위 반올림 상향
+
+  const ctx = document.getElementById('mixChart').getContext('2d');
+  new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels: monthLabels,
+      datasets: [
+        { label: '수입(만원)', data: incomeData, borderColor: '#0d6efd', backgroundColor: 'rgba(13,110,253,.08)', tension:.35, fill:true },
+        { label: '지출(만원)', data: expenseData, borderColor: '#dc3545', backgroundColor: 'rgba(220,53,69,.08)', tension:.35, fill:true }
+      ]
+    },
+    options: {
+      plugins:{ legend:{ position:'top' } },
+      scales:{
+        y:{
+          title:{ display:true, text:'만원' },
+          beginAtZero:true,
+          suggestedMax: yMax,
+          ticks:{ stepSize:100, callback:v=>v.toLocaleString() }
+        }
+      }
+    }
+  });
+})();
+</script>
+{% endblock %}
